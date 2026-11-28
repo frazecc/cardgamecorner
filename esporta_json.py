@@ -217,7 +217,16 @@ def fetch_checked_range(client):
 
 
 def fetch_status(client):
-    """Riga della vista cgc_salute (stato dello scanner) per il semaforo del sito (facoltativo)."""
+    """Stato dello scanner per il semaforo statico (facoltativo).
+
+    Usa la funzione leggera cgc_stato_pubblico; se non esiste ancora ripiega sulla vista cgc_salute, che pero richiede
+    mezzo minuto di calcoli, quindi e solo un ripiego."""
+    try:
+        response = client.session.post(client.url + '/rest/v1/rpc/cgc_stato_pubblico', headers=client.headers, json={}, timeout=60)
+        if response.ok and isinstance(response.json(), dict) and response.json().get('stato'):
+            return response.json()
+    except Exception as err:
+        print('Funzione cgc_stato_pubblico non disponibile (%s): provo con la vista.' % type(err).__name__, flush=True)
     try:
         rows = _get(client, 'cgc_salute', {'select': 'stato,ultimo_segnale,ultimo_errore,ultimo_errore_il,ricerche_con_errori',
                                            'limit': '1'})

@@ -71,6 +71,13 @@ class EsportaJsonTests(unittest.TestCase):
             esporta_json.write_site(groups, rows, None, ROOT / 'docs', tmp, public={'url': 'https://abc.supabase.co', 'key': 'sb_secret_x'})
             self.assertFalse(Path(tmp, 'data', 'config.json').exists())
 
+    def test_status_comes_from_the_light_function_first(self):
+        from unittest.mock import Mock
+        client = Mock(url='https://x.supabase.co', headers={})
+        client.session.post.return_value = Mock(ok=True, json=lambda: {'stato': 'OK', 'ultimo_segnale': 't'})
+        self.assertEqual(esporta_json.fetch_status(client)['stato'], 'OK')
+        self.assertIn('cgc_stato_pubblico', client.session.post.call_args.args[0])
+
     def test_expansion_list_includes_empty_searches(self):
         rows = [row(1), row(2, card='C2')]
         groups = esporta_json.build_groups(rows)
