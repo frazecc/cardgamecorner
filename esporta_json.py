@@ -95,7 +95,16 @@ def dump(path, data):
         json.dump(data, stream, ensure_ascii=False, separators=(',', ':'))
 
 
-def write_site(groups, rows, checked, docs_dir, out_dir, now=None, searches=None):
+def public_config(url, key):
+    """URL e chiave PUBBLICA (sb_publishable_...) che la pagina usa per leggere lo stato dello scanner.
+    Una chiave segreta o di tipo diverso non viene mai scritta nel sito: in quel caso restituisce None."""
+    url, key = (url or '').strip().rstrip('/'), (key or '').strip()
+    if url.startswith('https://') and url.endswith('.supabase.co') and key.startswith('sb_publishable_'):
+        return {'url': url, 'key': key}
+    return None
+
+
+def write_site(groups, rows, checked, docs_dir, out_dir, now=None, searches=None, status=None, public=None):
     """Copia docs/ in out_dir e scrive data/*.json. checked = {'dal': ..., 'fino_al': ...} oppure None."""
     docs_dir, out_dir = Path(docs_dir), Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -123,6 +132,10 @@ def write_site(groups, rows, checked, docs_dir, out_dir, now=None, searches=None
         meta['dati_controllati_dal'] = checked['dal']
         meta['dati_controllati_fino_al'] = checked['fino_al']
     dump(out_dir / 'data' / 'meta.json', meta)
+    if status:
+        dump(out_dir / 'data' / 'stato.json', status)
+    if public and public_config(public.get('url'), public.get('key')):
+        dump(out_dir / 'data' / 'config.json', public_config(public['url'], public['key']))
     return meta
 
 
@@ -203,6 +216,17 @@ def fetch_checked_range(client):
     return None
 
 
+def fetch_status(client):
+    """Riga della vista cgc_salute (stato dello scanner) per il semaforo del sito (facoltativo)."""
+    try:
+        rows = _get(client, 'cgc_salute', {'select': 'stato,ultimo_segnale,ultimo_errore,ultimo_errore_il,ricerche_con_errori',
+                                           'limit': '1'})
+        return rows[0] if rows else None
+    except Exception as err:
+        print('Stato dello scanner non disponibile (%s): il semaforo sara grigio.' % err, flush=True)
+        return None
+
+
 def fetch_searches(client):
     """Nomi di tutte le espansioni cercate dallo scanner, anche quelle senza carte (facoltativo)."""
     try:
@@ -233,7 +257,9 @@ def main(argv=None):
     if len(rows) < args.min_righe:
         sys.exit('Troppe poche righe (%d, minimo %d): non pubblico nulla per non svuotare il sito.' % (len(rows), args.min_righe))
     groups = build_groups(rows)
-    meta = write_site(groups, rows, fetch_checked_range(client), args.docs, args.out, searches=fetch_searches(client))
+    meta = write_site(groups, rows, fetch_checked_range(client), args.docs, args.out, searches=fetch_searches(client),
+                      status=fetch_status(client),
+                      public=public_config(url, os.environ.get('SUPABASE_PUBLISHABLE_KEY')))
     for name in GROUP_NAMES:
         size = Path(args.out, 'data', name + '.json').stat().st_size
         print('  %-13s %7d carte, %7d righe, %6.2f MB' % (

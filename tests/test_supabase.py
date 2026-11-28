@@ -111,6 +111,13 @@ class SupabaseTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'non risulta completata'):
             complete(client, 'cgc-x', wait=3000, clock=lambda: next(ticks), sleep=lambda s: None)
 
+    def test_repeated_statement_timeouts_give_a_clear_instruction(self):
+        client = Mock()
+        client.rpc.side_effect = SupabaseUnavailable('HTTP 500: 57014 canceling statement due to statement timeout')
+        with self.assertRaisesRegex(RuntimeError, 'statement_timeout'):
+            complete(client, 'cgc-x', sleep=lambda s: None)
+        self.assertEqual(client.rpc.call_count, 5)
+
     def test_real_errors_are_not_retried_by_the_final_confirmation(self):
         client = Mock()
         client.rpc.side_effect = RuntimeError('Supabase HTTP 400 in cgc_delta_complete; dati non pubblicati.')

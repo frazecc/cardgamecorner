@@ -35,6 +35,7 @@
     </div>
   </div>
 
+  <p class="semaforo-line"><span class="semaforo grigio" id="semaforo">Stato non disponibile</span></p>
   <p class="meta-line" id="metaLine">Caricamento dati...</p>
   <div class="notice" id="notice" role="status"></div>
 
@@ -89,6 +90,8 @@
       </div>
       <div class="field adv-field">
         <button type="button" class="action secondary" id="advBtn" aria-expanded="false" aria-controls="advRow">Filtri avanzati <span class="badge" id="advCount" hidden>0</span></button>
+        <button type="button" class="action secondary" id="resetBtn" disabled>Azzera filtri</button>
+        <button type="button" class="action secondary" id="linkBtn">Copia link</button>
       </div>
     </div>
 
@@ -152,6 +155,7 @@
   </div>
 
   <div class="table-wrapper">
+    <details class="col-picker"><summary>Colonne</summary><div id="colList"></div></details>
     <table id="dataTable">
       <thead>
         <tr>
@@ -166,10 +170,24 @@
           <th class="num">Cash</th>
           <th class="num">Buono</th>
           <th>Stato</th>
+          <th>Lista</th>
         </tr>
       </thead>
       <tbody id="rows"></tbody>
     </table>
+  </div>
+
+  <div class="zoom" id="zoom" hidden><img id="zoomImg" alt=""></div>
+
+  <div class="lista-bar" id="listaBar" hidden>
+    <button type="button" id="listaApri">Lista da vendere (<span id="listaN">0</span>) \u00b7 Cash \u20ac <b id="listaCash">0,00</b> \u00b7 Buono \u20ac <b id="listaBuono">0,00</b></button>
+  </div>
+  <div class="lista-panel" id="listaPanel" hidden>
+    <div class="lista-head"><strong>Lista da vendere</strong>
+      <span><button type="button" class="action secondary" id="listaCsv">Esporta CSV</button>
+      <button type="button" class="action secondary" id="listaSvuota">Svuota</button>
+      <button type="button" class="action secondary" id="listaChiudi">Chiudi</button></span></div>
+    <div class="lista-body" id="listaBody"></div>
   </div>
 
   <script src="dati-buylist.js"></script>
@@ -210,6 +228,217 @@
         sort: $('sort').value
       };
     }
+
+    /* ---------- lista da vendere (quantit\u00e0 e totali; resta salvata nel browser) ---------- */
+    var paginaRighe = {};
+    var lista = {};   // chiave -> { r: riga, q: quantit\u00e0 }
+    function chiaveRiga(r) { return [r.name, r.expansion, r.serial_number, r.language, r.condition, r.foil, r.first_edition].join('|'); }
+    function eur(n) { return n.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+    function salvaLista() { try { localStorage.setItem('cgcLista', JSON.stringify(lista)); } catch (e) { /* storage non disponibile */ } }
+    function caricaLista() { try { lista = JSON.parse(localStorage.getItem('cgcLista') || '{}') || {}; } catch (e) { lista = {}; } }
+    function totaliLista() {
+      var t = { n: 0, cash: 0, buono: 0 };
+      Object.keys(lista).forEach(function (k) {
+        var v = lista[k]; t.n += v.q; t.cash += v.q * (Number(v.r.buylist) || 0); t.buono += v.q * (Number(v.r.credit) || 0);
+      });
+      return t;
+    }
+    function renderLista() {
+      var t = totaliLista(), chiavi = Object.keys(lista);
+      $('listaN').textContent = t.n; $('listaCash').textContent = eur(t.cash); $('listaBuono').textContent = eur(t.buono);
+      $('listaBar').hidden = !chiavi.length;
+      if (!chiavi.length) $('listaPanel').hidden = true;
+      $('listaBody').innerHTML = '<table class="lista-tab"><tbody>' + chiavi.map(function (k) {
+        var v = lista[k], r = v.r;
+        return '<tr><td>' + escapeHtml(r.name || '') + '<br><small>' + escapeHtml([r.expansion, r.serial_number, r.language, r.condition, r.foil, r.first_edition].filter(Boolean).join(' \u00b7 ')) + '</small></td>' +
+          '<td><input type="number" min="1" value="' + v.q + '" data-k="' + escapeHtml(k) + '" class="lista-q"></td>' +
+          '<td class="num">' + formatPrice(r.buylist) + '</td><td class="num">' + formatPrice(r.credit) + '</td>' +
+          '<td><button type="button" class="mini" data-del="' + escapeHtml(k) + '" title="Togli">\u00d7</button></td></tr>';
+      }).join('') + '</tbody></table>';
+    }
+    function csvLista() {
+      var righe = [['Nome', 'Espansione', 'Numero', 'Lingua', 'Condizione', 'Foil', '1a edizione', 'Quantita', 'Cash unitario', 'Buono unitario', 'Cash totale', 'Buono totale']];
+      Object.keys(lista).forEach(function (k) {
+        var v = lista[k], r = v.r, c = Number(r.buylist) || 0, b = Number(r.credit) || 0;
+        righe.push([r.name, r.expansion, r.serial_number, r.language, r.condition, r.foil, r.first_edition, v.q, eur(c), eur(b), eur(c * v.q), eur(b * v.q)]);
+      });
+      return '\ufeff' + righe.map(function (riga) {
+        return riga.map(function (c) { return '"' + String(c == null ? '' : c).replace(/"/g, '""') + '"'; }).join(';');
+      }).join('\r\n');
+    }
+    $('rows').addEventListener('click', function (ev) {
+      var k = ev.target.getAttribute && ev.target.getAttribute('data-k');
+      if (!k || !paginaRighe[k]) return;
+      lista[k] = lista[k] || { r: paginaRighe[k], q: 0 };
+      lista[k].q += 1;
+      salvaLista(); renderLista();
+    });
+    $('listaApri').onclick = function () { $('listaPanel').hidden = !$('listaPanel').hidden; };
+    $('listaChiudi').onclick = function () { $('listaPanel').hidden = true; };
+    $('listaSvuota').onclick = function () { lista = {}; salvaLista(); renderLista(); };
+    $('listaCsv').onclick = function () {
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([csvLista()], { type: 'text/csv;charset=utf-8' }));
+      a.download = 'lista-da-vendere.csv';
+      document.body.appendChild(a); a.click(); a.remove();
+    };
+    $('listaBody').addEventListener('change', function (ev) {
+      var k = ev.target.getAttribute('data-k');
+      if (k && lista[k]) { lista[k].q = Math.max(1, parseInt(ev.target.value, 10) || 1); salvaLista(); renderLista(); }
+    });
+    $('listaBody').addEventListener('click', function (ev) {
+      var k = ev.target.getAttribute('data-del');
+      if (k) { delete lista[k]; salvaLista(); renderLista(); }
+    });
+    caricaLista();
+
+    /* ---------- colonne nascondibili (la scelta resta salvata nel browser) ---------- */
+    var COLONNE = ['Img', 'Nome', 'Espansione', 'N\u00b0', 'Lingua', 'Condizione', 'Foil', '1\u00aa', 'Cash', 'Buono', 'Stato', 'Lista'];
+    function colonneNascoste() { try { return JSON.parse(localStorage.getItem('cgcColonne') || '[]'); } catch (e) { return []; } }
+    function applicaColonne(nascoste) {
+      COLONNE.forEach(function (_, i) { $('dataTable').classList.toggle('hide-c' + (i + 1), nascoste.indexOf(i) >= 0); });
+      try { localStorage.setItem('cgcColonne', JSON.stringify(nascoste)); } catch (e) { /* storage non disponibile */ }
+    }
+    function costruisciColonne() {
+      var nasc = colonneNascoste();
+      $('colList').innerHTML = COLONNE.map(function (n, i) {
+        return '<label><input type="checkbox" data-c="' + i + '"' + (nasc.indexOf(i) < 0 ? ' checked' : '') + (i === 1 ? ' disabled' : '') + '> ' + escapeHtml(n) + '</label>';
+      }).join('');
+      applicaColonne(nasc);
+    }
+    $('colList').addEventListener('change', function () {
+      var nasc = [];
+      document.querySelectorAll('#colList input').forEach(function (el) { if (!el.checked) nasc.push(Number(el.getAttribute('data-c'))); });
+      applicaColonne(nasc);
+    });
+
+    /* ---------- "Azzera filtri" con contatore delle modifiche ---------- */
+    var baseFiltri = null;
+    function campiFiltri() { return Array.prototype.filter.call(document.querySelectorAll('.filters input'), function (el) { return !$('expList').contains(el); }); }
+    function valoreCampo(el) { return el.type === 'checkbox' ? el.checked : el.value; }
+    var sortBase = '';
+    function salvaBase() { baseFiltri = campiFiltri().map(valoreCampo); sortBase = $('sort').value; }
+    function filtriCambiati() {
+      if (!baseFiltri) return 0;
+      var n = 0;
+      campiFiltri().forEach(function (el, i) { if (valoreCampo(el) !== baseFiltri[i]) n++; });
+      return n + (espFiltro() !== null ? 1 : 0);
+    }
+    function aggiornaConteggio() {
+      var n = filtriCambiati();
+      $('resetBtn').textContent = n ? 'Azzera filtri (' + n + ')' : 'Azzera filtri';
+      $('resetBtn').disabled = !n;
+    }
+    $('resetBtn').onclick = function () {
+      campiFiltri().forEach(function (el, i) { if (el.type === 'checkbox') el.checked = baseFiltri[i]; else el.value = baseFiltri[i]; });
+      espList.forEach(function (e) { espSel[e.n] = true; });
+      $('expSearch').value = '';
+      espRender(); advAggiorna(); aggiornaConteggio(); scriviHash(); search(true);
+    };
+    document.querySelector('.filters').addEventListener('input', aggiornaConteggio);
+    document.querySelector('.filters').addEventListener('change', aggiornaConteggio);
+
+    /* ---------- filtri nell'indirizzo della pagina (link condivisibile) ---------- */
+    var hashTimer = null;
+    function chiaveCampo(el) { return el.type === 'checkbox' ? el.name + '=' + el.value : el.id; }
+    function statoFiltri() {
+      var o = {};
+      campiFiltri().forEach(function (el, i) { if (valoreCampo(el) !== baseFiltri[i]) o[chiaveCampo(el)] = valoreCampo(el); });
+      if ($('sort').value !== sortBase) o.sort = $('sort').value;
+      var scelte = espSelezionate();
+      if (espList.length && scelte.length !== espList.length) {
+        if (scelte.length * 2 > espList.length) o.expNo = espList.filter(function (e) { return !espSel[e.n]; }).map(function (e) { return e.n; });
+        else o.exp = scelte.map(function (e) { return e.n; });
+      }
+      return o;
+    }
+    function scriviHash() {
+      if (!baseFiltri) return;
+      var o = statoFiltri(), vuoto = !Object.keys(o).length;
+      try { history.replaceState(null, '', vuoto ? location.pathname + location.search : '#f=' + encodeURIComponent(JSON.stringify(o))); } catch (e) { /* ignorato */ }
+    }
+    function applicaHash() {
+      var m = /^#f=(.+)$/.exec(location.hash), o;
+      if (!m) return;
+      try { o = JSON.parse(decodeURIComponent(m[1])); } catch (e) { return; }
+      campiFiltri().forEach(function (el) {
+        var k = chiaveCampo(el);
+        if (Object.prototype.hasOwnProperty.call(o, k)) { if (el.type === 'checkbox') el.checked = !!o[k]; else el.value = String(o[k]); }
+      });
+      if (typeof o.sort === 'string') $('sort').value = o.sort;
+      if (Array.isArray(o.exp)) espList.forEach(function (e) { espSel[e.n] = o.exp.indexOf(e.n) >= 0; });
+      if (Array.isArray(o.expNo)) espList.forEach(function (e) { espSel[e.n] = o.expNo.indexOf(e.n) < 0; });
+      espRender(); advAggiorna();
+      if (Number($('advCount').textContent) > 0) { $('advRow').hidden = false; $('advBtn').setAttribute('aria-expanded', 'true'); }
+    }
+    document.querySelector('.filters').addEventListener('input', function () { clearTimeout(hashTimer); hashTimer = setTimeout(scriviHash, 500); });
+    document.querySelector('.filters').addEventListener('change', function () { clearTimeout(hashTimer); hashTimer = setTimeout(scriviHash, 500); });
+    $('linkBtn').onclick = function () {
+      var b = this;
+      scriviHash();
+      var fatto = function () { b.textContent = 'Link copiato'; setTimeout(function () { b.textContent = 'Copia link'; }, 2000); };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(location.href).then(fatto, function () { window.prompt('Copia questo link:', location.href); });
+      else window.prompt('Copia questo link:', location.href);
+    };
+
+    /* ---------- ingrandimento delle immagini ---------- */
+    $('rows').addEventListener('click', function (ev) {
+      var t = ev.target;
+      if (t.classList && t.classList.contains('thumb') && t.src) { $('zoomImg').src = t.src; $('zoom').hidden = false; }
+    });
+    $('zoom').onclick = function () { this.hidden = true; };
+    document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') $('zoom').hidden = true; });
+
+    /* ---------- semaforo di stato (verde / giallo / rosso) ---------- */
+    var statoScanner = null;
+    function etaTesto(minuti) {
+      if (minuti < 1) return 'pochi secondi';
+      if (minuti < 60) return Math.round(minuti) + ' min';
+      return Math.floor(minuti / 60) + ' h ' + Math.round(minuti % 60) + ' min';
+    }
+    var configLive = null, statoLive = null;
+    function secondiTesto(sec) { return sec < 60 ? Math.max(0, Math.round(sec)) + ' s' : etaTesto(sec / 60); }
+    function mostraSemaforo() {
+      var el = $('semaforo'), colore = 'grigio', testo = 'Stato non disponibile';
+      var eta = meta && meta.generato_il ? (Date.now() - Date.parse(meta.generato_il)) / 60000 : null;
+      if (statoLive && statoLive.d && statoLive.d.stato) {
+        // Dati in tempo reale: et\u00e0 dell'ultimo segnale dello scanner, calcolata con l'orologio del server
+        var d = statoLive.d, s = String(d.stato).toUpperCase();
+        var sec = (Date.parse(d.adesso) - Date.parse(d.ultimo_segnale)) / 1000 + (Date.now() - statoLive.ricevuto) / 1000;
+        var segnale = isNaN(sec) ? '' : ' \u00b7 ultimo segnale ' + secondiTesto(sec) + ' fa';
+        if (s.indexOf('ATTENZIONE') >= 0 || s.indexOf('ERRORE') >= 0) { colore = 'rosso'; testo = 'Errore grave: controlla GitHub' + segnale; }
+        else if (s.indexOf('OK') === 0) {
+          if (isNaN(sec) || sec <= 600) { colore = 'verde'; testo = 'Tutto ok' + segnale; }
+          else if (sec <= 2700) { colore = 'giallo'; testo = 'In pausa o in riavvio' + segnale; }
+          else { colore = 'rosso'; testo = 'Scanner fermo' + segnale; }
+        } else { colore = 'giallo'; testo = 'In pausa o in attesa' + segnale; }
+        el.className = 'semaforo ' + colore; el.textContent = testo;
+        return;
+      }
+      if (statoScanner && statoScanner.stato) {
+        var st = String(statoScanner.stato).toUpperCase();
+        colore = st.indexOf('OK') === 0 ? 'verde' : (st.indexOf('ATTENZIONE') >= 0 || st.indexOf('ERRORE') >= 0) ? 'rosso' : 'giallo';
+        testo = colore === 'verde' ? 'Tutto ok' : colore === 'rosso' ? 'Problema allo scanner: controlla GitHub' : 'In pausa o in attesa';
+      }
+      if (eta !== null) {
+        if (eta > 180) { colore = 'rosso'; testo = 'Sito non aggiornato da ' + etaTesto(eta); }
+        else if (eta > 90 && colore === 'verde') { colore = 'giallo'; testo = 'Aggiornamento in ritardo'; }
+        else if (colore !== 'grigio') testo += ' \u00b7 dati aggiornati ' + etaTesto(eta) + ' fa';
+      }
+      el.className = 'semaforo ' + colore;
+      el.textContent = testo;
+    }
+    function aggiornaLive() {
+      if (!configLive) return;
+      fetch(configLive.url + '/rest/v1/rpc/cgc_stato_pubblico', {
+        method: 'POST', cache: 'no-store', body: '{}',
+        headers: { apikey: configLive.key, 'Content-Type': 'application/json' }
+      }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+        .then(function (d) { statoLive = { d: d, ricevuto: Date.now() }; }, function () { statoLive = null; })
+        .then(mostraSemaforo);
+    }
+    setInterval(aggiornaLive, 30000);
+    setInterval(mostraSemaforo, 5000);
 
     /* ---------- tendina delle espansioni (scelta multipla, con ricerca scrivendo) ---------- */
     var espList = [];   // [{n: nome, c: {gruppo: carte}}] (comprese le espansioni senza carte)
@@ -397,10 +626,13 @@
     function renderTable(rows) {
       var tbody = $('rows');
       if (!rows.length) {
-        tbody.innerHTML = '<tr><td colspan="11" style="text-align:center;padding:1.5rem">Nessun risultato</td></tr>';
+        tbody.innerHTML = '<tr><td class="no-hide" colspan="12" style="text-align:center;padding:1.5rem">Nessun risultato</td></tr>';
         return;
       }
+      paginaRighe = {};
       tbody.innerHTML = rows.map(function (r) {
+        var k = chiaveRiga(r);
+        paginaRighe[k] = r;
         var img = r.image && /^https?:\/\//i.test(r.image)
           ? '<img src="' + escapeHtml(r.image) + '" alt="" loading="lazy" class="thumb" onerror="this.style.display=\'none\'">'
           : '';
@@ -418,6 +650,7 @@
           '<td class="num">' + formatPrice(r.buylist) + '</td>' +
           '<td class="num">' + formatPrice(r.credit) + '</td>' +
           '<td><span class="status ' + statusClass(r.status) + '">' + escapeHtml(r.status || '') + '</span></td>' +
+          '<td><button type="button" class="mini" data-k="' + escapeHtml(k) + '" title="Aggiungi alla lista da vendere">+</button></td>' +
         '</tr>';
       }).join('');
     }
@@ -524,6 +757,15 @@
       espList = (meta && meta.espansioni) || [];
       espList.forEach(function (e) { espSel[e.n] = true; });
       espRender();
+      costruisciColonne();
+      renderLista();
+      salvaBase();
+      applicaHash();
+      aggiornaConteggio();
+      fetch('data/stato.json', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
+        .then(function (st) { statoScanner = st; mostraSemaforo(); });
+      fetch('data/config.json', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; })
+        .then(function (c) { if (c && c.url && c.key) { configLive = c; aggiornaLive(); } });
       search(true);
     })();
   </script>

@@ -1,3 +1,5 @@
+import json
+from datetime import datetime, timedelta, timezone
 import csv
 import functools
 import http.server
@@ -74,10 +76,12 @@ class PageTests(unittest.TestCase):
         cls.server.server_close()
         cls.tmp.cleanup()
 
-    def open_page(self):
+    def open_page(self, routes=None):
         context = self.browser.new_context(accept_downloads=True, locale='it-IT')
         page = context.new_page()
         self.addCleanup(context.close)
+        for pattern, body in (routes or {}).items():
+            page.route(pattern, lambda route, request, body=body: route.fulfill(status=200, content_type='application/json', body=body))
         self.errors = []
         page.on('pageerror', lambda e: self.errors.append(str(e)))
         page.goto(self.url)
@@ -151,6 +155,86 @@ class PageTests(unittest.TestCase):
         page.fill('#expSearch', '')
         page.click('#expAll')
         self.wait_info(page, 'Risultati 1\u201350 di 120')
+
+    def test_columns_can_be_hidden(self):
+        page = self.open_page()
+        self.assertTrue(page.is_visible('#dataTable th:nth-child(9)'))
+        page.click('.col-picker summary')
+        page.uncheck('#colList input[data-c="8"]')
+        self.assertFalse(page.is_visible('#dataTable th:nth-child(9)'))
+        self.assertTrue(page.is_visible('#dataTable th:nth-child(10)'))
+
+    def test_reset_button_counts_changes_and_restores_defaults(self):
+        page = self.open_page()
+        original = page.input_value('#minCash')
+        self.assertTrue(page.is_disabled('#resetBtn'))
+        page.fill('#minCash', '5')
+        page.wait_for_function("document.getElementById('resetBtn').textContent === 'Azzera filtri (1)'")
+        page.click('#resetBtn')
+        self.assertEqual(page.input_value('#minCash'), original)
+        self.assertTrue(page.is_disabled('#resetBtn'))
+
+    def test_status_light_is_grey_without_status_file(self):
+        page = self.open_page()
+        self.assertIn('non disponibile', page.inner_text('#semaforo'))
+
+    def test_sell_list_collects_quantities_and_can_be_cleared(self):
+        page = self.open_page()
+        self.assertFalse(page.is_visible('#listaBar'))
+        button = page.locator('#rows button.mini').first
+        button.click()
+        button.click()
+        self.assertEqual(page.inner_text('#listaN'), '2')
+        page.click('#listaApri')
+        self.assertTrue(page.is_visible('#listaBody .lista-q'))
+        self.assertEqual(page.input_value('#listaBody .lista-q'), '2')
+        page.fill('#listaBody .lista-q', '3')
+        page.press('#listaBody .lista-q', 'Tab')
+        page.wait_for_function("document.getElementById('listaN').textContent === '3'")
+        page.click('#listaSvuota')
+        self.assertFalse(page.is_visible('#listaBar'))
+
+    def test_filters_are_kept_in_the_page_address_and_restored(self):
+        page = self.open_page()
+        page.fill('#minCash', '7')
+        page.wait_for_function("location.hash.indexOf('#f=') === 0")
+        page.reload()
+        page.wait_for_function("document.getElementById('minCash').value === '7'")
+        page.wait_for_function("document.getElementById('resetBtn').textContent === 'Azzera filtri (1)'")
+        page.click('#resetBtn')
+        self.assertEqual(page.evaluate('location.hash'), '')
+
+    def test_expansion_choice_is_restored_from_the_address(self):
+        page = self.open_page()
+        page.click('#expSearch')
+        page.click('#expNone')
+        page.check('#expList input[data-n="Base"]')
+        page.wait_for_function("decodeURIComponent(location.hash).indexOf('\"exp\":[\"Base\"]') > 0")
+        page.reload()
+        page.wait_for_function("document.getElementById('expSearch').placeholder === 'Base'")
+
+    def test_image_click_opens_a_larger_view(self):
+        page = self.open_page()
+        page.evaluate("""() => document.getElementById('rows').insertAdjacentHTML('beforeend',
+            '<tr><td><img class="thumb" width="20" height="20" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="></td></tr>')""")
+        page.click('#rows img.thumb')
+        self.assertTrue(page.is_visible('#zoom'))
+        page.keyboard.press('Escape')
+        self.assertFalse(page.is_visible('#zoom'))
+
+    def live_status(self, stato, seconds_ago):
+        now = datetime.now(timezone.utc)
+        return json.dumps({'stato': stato, 'adesso': now.isoformat(), 'ultimo_segnale': (now - timedelta(seconds=seconds_ago)).isoformat()})
+
+    def test_live_status_light_colours(self):
+        config = json.dumps({'url': 'https://abc.supabase.co', 'key': 'sb_publishable_test'})
+        for stato, seconds, colour in (('OK', 20, 'verde'), ('OK', 1200, 'giallo'), ('OK', 4000, 'rosso'),
+                                       ('ATTENZIONE: SCANNER FERMO', 20, 'rosso')):
+            page = self.open_page({'**/data/config.json': config,
+                                   '**/rest/v1/rpc/cgc_stato_pubblico': self.live_status(stato, seconds)})
+            page.wait_for_function("document.getElementById('semaforo').className.indexOf('%s') > 0" % colour)
+            if colour == 'verde':
+                self.assertIn('ultimo segnale', page.inner_text('#semaforo'))
 
     def test_pagination_and_page_size(self):
         page = self.open_page()

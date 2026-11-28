@@ -119,10 +119,16 @@ def complete(client, import_id, wait=3600, clock=time.monotonic, sleep=time.slee
     COMPLETE (il job e idempotente); se la transazione e fallita, riparte da capo.
     """
     deadline = clock() + wait
+    timeouts = 0
     while True:
         try:
             return client.rpc('cgc_delta_complete', {'p_id': import_id}, tries=1)
         except SupabaseUnavailable as error:
+            timeouts = timeouts + 1 if '57014' in str(error) else 0
+            if timeouts >= 5:
+                raise RuntimeError('Il database interrompe la conferma finale per tempo massimo (statement timeout, codice 57014). '
+                                   "Controlla il limite del ruolo con: select rolconfig from pg_roles where rolname = 'service_role'; "
+                                   "e alzalo con: alter role service_role set statement_timeout = '15min'; notify pgrst, 'reload config';") from error
             print(f'Conferma finale lenta o senza risposta ({error}): ricontrollo tra 30 secondi.', flush=True)
             if clock() > deadline:
                 raise RuntimeError(f'La conferma finale non risulta completata dopo {int(wait / 60)} minuti '
