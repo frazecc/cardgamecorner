@@ -69,6 +69,7 @@
       if (haCond && !cond[r.condition || VUOTO]) return false;
       if (haFoil && !foil[r.foil || VUOTO]) return false;
       if (haRar && !rar[r.rarity || VUOTO]) return false;
+      if (f.onlyHot && !r.hot) return false;
       if (haPrime && !prime[r.first_edition || VUOTO]) return false;
       if (haStati && !stati[r.status]) return false;
       if (minCash !== null && !(r.buylist !== null && r.buylist >= minCash)) return false;
@@ -158,6 +159,7 @@
       out.push(['Espansioni', f.expansions.length > 12 ? f.expansions.length + ' espansioni selezionate' : (f.expansions.join(', ') || '(nessuna)')]);
     }
     elenco('Lingua', f.languages); elenco('Condizione', f.conditions); elenco('Foil', f.foils); elenco('Rarit\u00e0', f.rarities);
+    if (f.onlyHot) out.push(['Hot BuyList', 'solo Hot card']);
     elenco('1\u00aa edizione', (f.firstEditions || []).map(function (x) { return x === VUOTO ? 'No' : 'S\u00ec'; }));
     elenco('Stato offerta', f.statuses);
     if (numero(f.minCash) !== null) out.push(['Cash minimo (\u20ac)', String(numero(f.minCash)).replace('.', ',')]);

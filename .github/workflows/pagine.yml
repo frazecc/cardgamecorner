@@ -11,7 +11,9 @@ name: Pubblica il sito e i dati
 on:
   workflow_dispatch:
   schedule:
-    - cron: '23 * * * *'
+    # GitHub salta o ritarda spesso le esecuzioni programmate: tre tentativi all'ora (evitando l'ora piena) bastano
+    # a tenere il sito aggiornato; il gruppo "pages" impedisce che due pubblicazioni si sovrappongano.
+    - cron: '5,25,45 * * * *'
   push:
     branches: [main]
     paths:
@@ -20,6 +22,7 @@ on:
       - '.github/workflows/pagine.yml'
 
 permissions:
+  actions: read      # serve a deploy-pages per ritrovare l'artefatto appena caricato
   contents: read
   pages: write
   id-token: write
@@ -38,6 +41,7 @@ jobs:
     env:
       SUPABASE_URL: ${{ vars.SUPABASE_URL }}
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}   # chiave PUBBLICA (sb_publishable_...), facoltativa
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

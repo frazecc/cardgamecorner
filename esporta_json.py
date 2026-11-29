@@ -55,11 +55,23 @@ def number(value):
     return int(n) if n.is_integer() else n
 
 
-def build_groups(rows, rarity=None):
+def is_hot(value):
+    """HotBuyList del sito: vero per true/1/si oppure per un numero maggiore di zero."""
+    v = str(value if value is not None else '').strip().lower()
+    if v in ('true', '1', 'yes', 'si', 's\u00ec'):
+        return True
+    try:
+        return float(v) > 0
+    except ValueError:
+        return False
+
+
+def build_groups(rows, rarity=None, hot=None):
     """Divide le righe (una per variante) nei 4 gruppi di stato, raggruppando le varianti per carta."""
     cards = {name: {} for name in GROUP_NAMES}
     seen = set()   # righe identiche in tutto (stessa carta, variante, prezzi): il sito sorgente le elenca due volte
     rarity = rarity or {}
+    hot = hot or set()
     for r in rows:
         group = GROUP_OF_STATUS.get(r.get('status'))
         if group is None:
@@ -71,6 +83,8 @@ def build_groups(rows, rarity=None):
                 's': r.get('serial_number'), 'i': r.get('image'), 'v': []}
             if rarity.get(r['card_key']):
                 card['ra'] = rarity[r['card_key']]
+            if r['card_key'] in hot:
+                card['h'] = 1
         variant = [text(r.get('language')), text(r.get('condition')), text(r.get('foil')),
                     text(r.get('first_edition')), number(r.get('buylist')), number(r.get('credit')), r['status']]
         signature = (group, r['card_key'], tuple(variant))
@@ -249,15 +263,15 @@ def fetch_status(client):
         return None
 
 
-def fetch_rarity(client):
-    """Rarita di ogni carta (dal dato grezzo del sito) per il filtro Rarita; se manca il sito funziona senza."""
+def fetch_card_info(client):
+    """Rarita e Hot card di ogni carta (dal dato grezzo del sito) per i filtri; se mancano il sito funziona senza."""
     try:
         active = _get(client, 'cgc_active', {'select': 'import_id', 'singleton': 'eq.true', 'limit': '1'})
         if not active:
-            return {}
-        result, last = {}, None
+            return {}, set()
+        result, hot, last = {}, set(), None
         while True:
-            params = {'select': 'card_key,rarity:source->product->>Rarity', 'import_id': 'eq.' + active[0]['import_id'],
+            params = {'select': 'card_key,rarity:source->product->>Rarity,hot:source->product->>HotBuyList', 'import_id': 'eq.' + active[0]['import_id'],
                       'order': 'card_key.asc', 'limit': str(PAGE_SIZE)}
             if last is not None:
                 params['card_key'] = 'gt.' + last
@@ -266,12 +280,14 @@ def fetch_rarity(client):
                 value = str(r.get('rarity') or '').strip().rstrip('.').strip()
                 if value:
                     result[r['card_key']] = value
+                if is_hot(r.get('hot')):
+                    hot.add(r['card_key'])
             if len(block) < PAGE_SIZE:
-                return result
+                return result, hot
             last = block[-1]['card_key']
     except Exception as err:
-        print('Rarita non disponibili (%s): il filtro Rarita restera vuoto.' % err, flush=True)
-        return {}
+        print('Rarita e Hot card non disponibili (%s): i due filtri resteranno vuoti.' % err, flush=True)
+        return {}, set()
 
 
 def fetch_searches(client):
@@ -303,7 +319,8 @@ def main(argv=None):
     print('Righe lette: %d' % len(rows), flush=True)
     if len(rows) < args.min_righe:
         sys.exit('Troppe poche righe (%d, minimo %d): non pubblico nulla per non svuotare il sito.' % (len(rows), args.min_righe))
-    groups = build_groups(rows, fetch_rarity(client))
+    rarity, hot = fetch_card_info(client)
+    groups = build_groups(rows, rarity, hot)
     meta = write_site(groups, rows, fetch_checked_range(client), args.docs, args.out, searches=fetch_searches(client),
                       status=fetch_status(client),
                       public=public_config(url, os.environ.get('SUPABASE_PUBLISHABLE_KEY')))

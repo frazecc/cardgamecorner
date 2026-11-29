@@ -57,6 +57,14 @@ const conRar = F.prepara([
 assert.deepStrictEqual(nomi(F.filtra(conRar, { ...nessuno, rarities: ['Rare Holo'] })), ['A']);
 assert.strictEqual(F.filtra(conRar, { ...nessuno, rarities: [] }).length, 3);
 
+// Hot card
+const conHot = F.prepara([
+  { name: 'H', hot: 1, language: 'Italiano', condition: 'SP', foil: '', first_edition: '', buylist: 1, credit: 2, status: 'PREZZO DISPONIBILE' },
+  { name: 'N', hot: 0, language: 'Italiano', condition: 'SP', foil: '', first_edition: '', buylist: 1, credit: 2, status: 'PREZZO DISPONIBILE' },
+]);
+assert.deepStrictEqual(nomi(F.filtra(conHot, { ...nessuno, onlyHot: true })), ['H']);
+assert.strictEqual(F.filtra(conHot, { ...nessuno, onlyHot: false }).length, 2);
+
 // quali file dati servono
 assert.deepStrictEqual(F.gruppiNecessari(['PREZZO DISPONIBILE']), ['prezzi']);
 assert.deepStrictEqual(F.gruppiNecessari([]).sort(), ['escluse', 'prezzi', 'richiesta', 'senza-prezzo']);

@@ -131,6 +131,7 @@
 
       <fieldset class="check-group">
         <legend>Rarit\u00e0</legend>
+        <label><input type="checkbox" name="hot" value="1"> Solo Hot card</label>
         <div id="rarityList" class="rar-list"></div>
       </fieldset>
 
@@ -225,6 +226,7 @@
         conditions: checkedValues('condition'),
         foils: checkedValues('foil'),
         rarities: checkedValues('rarity'),
+        onlyHot: checkedValues('hot').length > 0,
         firstEditions: checkedValues('firstEdition'),
         statuses: checkedValues('status'),
         minCash: $('minCash').value,
@@ -427,8 +429,8 @@
         testo = colore === 'verde' ? 'Tutto ok' : colore === 'rosso' ? 'Problema allo scanner: controlla GitHub' : 'In pausa o in attesa';
       }
       if (eta !== null) {
-        if (eta > 180) { colore = 'rosso'; testo = 'Sito non aggiornato da ' + etaTesto(eta); }
-        else if (eta > 90 && colore === 'verde') { colore = 'giallo'; testo = 'Aggiornamento in ritardo'; }
+        if (eta > 360) { colore = 'rosso'; testo = 'Sito non aggiornato da ' + etaTesto(eta); }
+        else if (eta > 180 && colore === 'verde') { colore = 'giallo'; testo = 'Aggiornamento in ritardo'; }
         else if (colore !== 'grigio') testo += ' \u00b7 dati aggiornati ' + etaTesto(eta) + ' fa';
       }
       el.className = 'semaforo ' + colore;
@@ -588,7 +590,7 @@
         line.title = 'Carte controllate sul sito dal ' + new Date(meta.dati_controllati_dal).toLocaleString('it-IT') +
           ' al ' + new Date(meta.dati_controllati_fino_al).toLocaleString('it-IT');
       }
-      if (ore > 3) testo += ' · attenzione: l\u2019ultimo aggiornamento risale a circa ' + Math.round(ore) + ' ore fa';
+      if (ore > 6) testo += ' · attenzione: l\u2019ultimo aggiornamento risale a circa ' + Math.round(ore) + ' ore fa';
       line.textContent = testo;
       line.classList.toggle('stale', ore > 3);
     }
@@ -646,7 +648,7 @@
         return '<tr>' +
           '<td class="img-cell">' + img + '</td>' +
           '<td><strong>' + escapeHtml(r.name || '') + '</strong>' +
-            (function () { var sotto = [r.name_en && r.name_en !== r.name ? r.name_en : '', r.rarity].filter(Boolean).join(' \u00b7 '); return sotto ? '<br><small>' + escapeHtml(sotto) + '</small>' : ''; })() +
+            (function () { var sotto = [r.name_en && r.name_en !== r.name ? r.name_en : '', r.rarity, r.hot ? 'Hot card' : ''].filter(Boolean).join(' \u00b7 '); return sotto ? '<br><small>' + escapeHtml(sotto) + '</small>' : ''; })() +
           '</td>' +
           '<td>' + escapeHtml(r.expansion || '') + '</td>' +
           '<td>' + escapeHtml(r.serial_number || '') + '</td>' +

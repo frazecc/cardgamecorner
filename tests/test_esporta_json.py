@@ -91,6 +91,14 @@ class EsportaJsonTests(unittest.TestCase):
         self.assertNotIn('ra', by_key['C2'])
         self.assertEqual(esporta_json.filter_values(groups['prezzi'])['rarity'], [['', 1], ['Rare Holo', 1]])
 
+    def test_hot_cards_are_flagged(self):
+        for value, expected in (('true', True), ('1', True), ('3', True), ('false', False), ('0', False), ('', False), (None, False)):
+            self.assertEqual(esporta_json.is_hot(value), expected, value)
+        groups = esporta_json.build_groups([row(1), row(2, card='C2')], None, {'C2'})
+        by_key = {c['k']: c for c in groups['prezzi']['carte']}
+        self.assertEqual(by_key['C2']['h'], 1)
+        self.assertNotIn('h', by_key['C1'])
+
     def test_expansion_list_includes_empty_searches(self):
         rows = [row(1), row(2, card='C2')]
         groups = esporta_json.build_groups(rows)
