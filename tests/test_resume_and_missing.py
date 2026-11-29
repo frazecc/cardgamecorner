@@ -88,7 +88,7 @@ class ResumeTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             self.load([self.header, {'ricerca_completata': {'ID espansione': 999, 'Stato': 'COMPLETATA'}}])
 
-    def check_scrape_resume(self, live=False):
+    def check_scrape_resume(self):
         editions = [{'id': 2364, 'name': 'Base'}]
         general = dict(page=1, pages=1, pending=0, only_hot=False, filters={},
                        no_results=False, editions=editions, rows=[self.row], counters={})
@@ -113,7 +113,7 @@ class ResumeTests(unittest.TestCase):
             with patch.object(scraper, 'sync_playwright', return_value=playwright_context), \
                  patch.object(scraper, 'wait_ready', side_effect=[general, base]) as waiting, \
                  patch.object(scraper, 'save_excel') as saving:
-                scraper.scrape(output, resume_checkpoint=source, live_sheets=live)
+                scraper.scrape(output, resume_checkpoint=source)
             self.assertEqual(waiting.call_count, 2)  # Bootstrap, poi solo Base.
             self.assertEqual(waiting.call_args.kwargs['edition'], 2364)
             self.assertTrue(saving.call_args.args[3])
@@ -122,21 +122,9 @@ class ResumeTests(unittest.TestCase):
             recovered = scraper.load_checkpoint(output.with_suffix('.checkpoint.jsonl'))
             self.assertEqual(len(recovered['records']), 2)
             self.assertEqual(len(recovered['completed']), 2)
-            if live:
-                status = json.loads(output.with_suffix('.live.status.json').read_text())
-                self.assertEqual(status['state'], 'COMPLETO')
-                self.assertEqual(status['cards'], 2)
 
     def test_scrape_resumes_and_new_checkpoint_remains_self_contained(self):
         self.check_scrape_resume()
-
-    def test_scrape_and_background_backup_complete_together(self):
-        from test_live_sheets import LiveMemory
-        from sheets_sync import SheetsClient
-        memory = LiveMemory()
-        with patch('live_sheets.authenticated_session', return_value=memory), \
-             patch('live_sheets.SheetsClient', side_effect=lambda ident, session: SheetsClient(ident, session, interval=0)):
-            self.check_scrape_resume(live=True)
 
 
 if __name__ == '__main__':

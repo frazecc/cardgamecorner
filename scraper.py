@@ -477,8 +477,7 @@ def load_checkpoint(path):
             'queries': header['ricerche'], 'valid_bytes': valid_bytes}
 
 
-def scrape(output, timeout=120, headed=False, partial_interval=900, load_images=False, resume_checkpoint=None,
-           live_sheets=False, live_batch_size=50, live_flush_seconds=30):
+def scrape(output, timeout=120, headed=False, partial_interval=900, load_images=False, resume_checkpoint=None):
     output = Path(output).resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
     partial = output.with_name(output.stem.replace('_Completa', '') + '_PARZIALE.xlsx')
@@ -489,7 +488,6 @@ def scrape(output, timeout=120, headed=False, partial_interval=900, load_images=
     if resumed:
         records, log = resumed['records'], resumed['pages']
     last_row = None
-    live = None
     last_partial = time.monotonic()
     print(f'CardGameCorner scraper {VERSION} | {URL}', flush=True)
     with sync_playwright() as playwright:
@@ -543,10 +541,6 @@ def scrape(output, timeout=120, headed=False, partial_interval=900, load_images=
                     journal.write(json.dumps({'version': VERSION, 'url': URL, 'ricerche': queries}, ensure_ascii=False) + '\n')
                 journal.flush()
                 os.fsync(journal.fileno())
-                if live_sheets:
-                    from live_sheets import LiveSheetsBackup
-                    live = LiveSheetsBackup(checkpoint, output.with_suffix('.live.status.json'), price_rows,
-                        product_key, batch_size=live_batch_size, flush_seconds=live_flush_seconds).start()
                 for query_index, query in enumerate(queries):
                     edition = query['id']
                     if resumed and query_key(edition) in resumed['completed']:
@@ -652,11 +646,6 @@ def scrape(output, timeout=120, headed=False, partial_interval=900, load_images=
             save_excel(output, records, log, True, queries_log=queries_log, resume_source=resume_source)
             partial.unlink(missing_ok=True)
             total_variants = sum(len(parse_variants(row)) for row in records.values())
-            if live:
-                if live.finish(True, expected_cards=len(records), expected_prices=total_variants):
-                    print('Google live: dataset COMPLETO in CGC_LIVE_Prezzi.', flush=True)
-                else:
-                    print('Google live: backup non completato; Excel completo e checkpoint disponibili.', file=sys.stderr, flush=True)
             print(f'ESTRAZIONE COMPLETATA: {len(records)} carte, {total_variants} varianti, {len(log)} pagine, {len(editions)} espansioni. File: {output}', flush=True)
         except Exception as exc:
             if records:
@@ -665,8 +654,6 @@ def scrape(output, timeout=120, headed=False, partial_interval=900, load_images=
                     print(f'SALVATO SOLO IL PARZIALE: {partial}', file=sys.stderr, flush=True)
                 except Exception as save_error:
                     print(f'Errore salvando Excel parziale: {save_error}. Conservato il giornale JSONL.', file=sys.stderr, flush=True)
-            if live:
-                live.finish(False)
             diagnostic = {'version': VERSION, 'url': URL, 'error': str(exc),
                           'cards': len(records), 'queries': queries_log,
                           'timestamp_utc': datetime.now(timezone.utc).isoformat()}
@@ -698,9 +685,6 @@ def main():
     parser.add_argument('--headed', action='store_true', help='Mostra il browser durante la lettura locale')
     parser.add_argument('--load-images', action='store_true', help='Scarica anche immagini, font e video (più lento)')
     parser.add_argument('--resume-checkpoint', type=Path, help='Riprende dal giornale di una precedente esecuzione 5.x/6.x')
-    parser.add_argument('--live-sheets', action='store_true', help='Backup Google progressivo in background, oltre al checkpoint locale')
-    parser.add_argument('--live-batch-size', type=int, default=50, help='Carte per blocco del backup Google (default 50)')
-    parser.add_argument('--live-flush-seconds', type=float, default=30, help='Invio anche con blocco incompleto dopo questi secondi')
     parser.add_argument('--partial-interval', type=int, default=900,
                         help='Secondi tra copie Excel parziali; 0 = solo su errore (JSONL sempre aggiornato)')
     args = parser.parse_args()
@@ -710,10 +694,7 @@ def main():
         parser.error('--partial-interval non può essere negativo')
     if args.resume_checkpoint and not args.resume_checkpoint.is_file():
         parser.error('Checkpoint di ripresa non trovato')
-    if args.live_batch_size < 1 or args.live_flush_seconds <= 0:
-        parser.error('Dimensione e intervallo del backup Google devono essere positivi')
-    scrape(args.output, args.timeout, args.headed, args.partial_interval, args.load_images, args.resume_checkpoint,
-           args.live_sheets, args.live_batch_size, args.live_flush_seconds)
+    scrape(args.output, args.timeout, args.headed, args.partial_interval, args.load_images, args.resume_checkpoint)
 
 
 if __name__ == '__main__':

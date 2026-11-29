@@ -1,0 +1,54 @@
+name: Mantieni attive le esecuzioni programmate
+
+# GitHub disattiva le esecuzioni programmate di un repository pubblico dopo 60 giorni senza attivita.
+# Questo workflow gira ogni giorno e, se serve, riprova il giorno dopo: fa due cose indipendenti.
+#   1. se l'ultimo commit del repository ha piu di 20 giorni, registra un commit vuoto sul ramo main
+#      (i commit fatti con il token del workflow NON fanno partire altre pubblicazioni);
+#   2. chiede a GitHub di "riattivare" le pianificazioni: l'operazione e innocua se sono gia attive.
+# Se qualcosa non funziona il workflow diventa rosso e GitHub ti scrive una email.
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 4 * * *'
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: mantieni-attivo
+  cancel-in-progress: false
+
+jobs:
+  mantieni-attivo:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Registra un'attivita nel repository (solo se l'ultimo commit ha piu di 20 giorni)
+        run: |
+          ULTIMO=$(git log -1 --format=%ct)
+          ADESSO=$(date +%s)
+          GIORNI=$(( (ADESSO - ULTIMO) / 86400 ))
+          echo "L'ultimo commit risale a ${GIORNI} giorni fa."
+          if [[ "$GIORNI" -ge 20 ]]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit --allow-empty -m "Attivita automatica: mantiene attive le esecuzioni programmate"
+            git pull --rebase origin "${GITHUB_REF_NAME}"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          else
+            echo "Nessun commit necessario."
+          fi
+      - name: Riattiva le pianificazioni
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for wf in pagine.yml supabase_continuo.yml backup.yml mantieni-attivo.yml; do
+            if gh api -X PUT "repos/${GITHUB_REPOSITORY}/actions/workflows/${wf}/enable"; then
+              echo "Pianificazione di ${wf} attiva."
+            else
+              echo "Non sono riuscito a riattivare ${wf}."
+            fi
+          done

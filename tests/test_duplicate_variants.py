@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 
 import scraper
-import sheets_sync
+import openpyxl
 
 
 class DuplicateVariantTests(unittest.TestCase):
@@ -64,16 +64,17 @@ class DuplicateVariantTests(unittest.TestCase):
         again = scraper.merge_product_row(merged, new)
         self.assertEqual(scraper.parse_variants(again), variants)
 
-    def test_google_loader_accepts_repeated_site_id_using_entry_key(self):
+    def test_excel_keeps_repeated_site_id_using_entry_key(self):
         self.b.update(BuyList=1.23, Credit=4.56)
         expected = self.prices()
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'duplicate.xlsx'
             scraper.save_excel(path, {'card': self.row}, [], True,
                                queries_log=[{'Espansione': 'Base', 'Stato': 'COMPLETATA'}])
-            tables = sheets_sync.load_tables(path)
-            headers = tables['Prezzi'][0]
-            actual = [dict(zip(headers, row)) for row in tables['Prezzi'][1:]]
+            sheet = openpyxl.load_workbook(path, read_only=True)['Prezzi']
+            rows = [r for r in sheet.iter_rows(values_only=True) if any(c is not None for c in r)]
+            headers = rows[0]
+            actual = [dict(zip(headers, row)) for row in rows[1:]]
             self.assertEqual(len(actual), 2)
             self.assertEqual([r['Chiave voce'] for r in actual], [r['Chiave voce'] for r in expected])
             self.assertEqual([r['Prezzo buylist (€)'] for r in actual], [r['Prezzo buylist (€)'] for r in expected])
