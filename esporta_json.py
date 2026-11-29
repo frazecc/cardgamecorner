@@ -55,9 +55,11 @@ def number(value):
     return int(n) if n.is_integer() else n
 
 
-def build_groups(rows):
+def build_groups(rows, rarity=None):
     """Divide le righe (una per variante) nei 4 gruppi di stato, raggruppando le varianti per carta."""
     cards = {name: {} for name in GROUP_NAMES}
+    seen = set()   # righe identiche in tutto (stessa carta, variante, prezzi): il sito sorgente le elenca due volte
+    rarity = rarity or {}
     for r in rows:
         group = GROUP_OF_STATUS.get(r.get('status'))
         if group is None:
@@ -67,9 +69,15 @@ def build_groups(rows):
             card = cards[group][r['card_key']] = {
                 'k': r['card_key'], 'n': r.get('name'), 'en': r.get('name_en'), 'e': r.get('expansion'),
                 's': r.get('serial_number'), 'i': r.get('image'), 'v': []}
-        card['v'].append([text(r.get('language')), text(r.get('condition')), text(r.get('foil')),
-                          text(r.get('first_edition')), number(r.get('buylist')), number(r.get('credit')),
-                          r['status']])
+            if rarity.get(r['card_key']):
+                card['ra'] = rarity[r['card_key']]
+        variant = [text(r.get('language')), text(r.get('condition')), text(r.get('foil')),
+                    text(r.get('first_edition')), number(r.get('buylist')), number(r.get('credit')), r['status']]
+        signature = (group, r['card_key'], tuple(variant))
+        if signature in seen:
+            continue
+        seen.add(signature)
+        card['v'].append(variant)
     groups = {}
     for name in GROUP_NAMES:
         ordered = sorted(cards[name].values(),
@@ -86,7 +94,12 @@ def filter_values(group):
         for variant in card['v']:
             for f, i in index.items():
                 counts[f][variant[i]] = counts[f].get(variant[i], 0) + 1
-    return {f: [[v, n] for v, n in sorted(c.items(), key=lambda kv: (-kv[1], kv[0]))] for f, c in counts.items()}
+    result = {f: [[v, n] for v, n in sorted(c.items(), key=lambda kv: (-kv[1], kv[0]))] for f, c in counts.items()}
+    by_rarity = {}
+    for card in group['carte']:
+        by_rarity[card.get('ra', '')] = by_rarity.get(card.get('ra', ''), 0) + len(card['v'])
+    result['rarity'] = [[v, n] for v, n in sorted(by_rarity.items(), key=lambda kv: (-kv[1], kv[0]))]
+    return result
 
 
 def dump(path, data):
@@ -236,6 +249,31 @@ def fetch_status(client):
         return None
 
 
+def fetch_rarity(client):
+    """Rarita di ogni carta (dal dato grezzo del sito) per il filtro Rarita; se manca il sito funziona senza."""
+    try:
+        active = _get(client, 'cgc_active', {'select': 'import_id', 'singleton': 'eq.true', 'limit': '1'})
+        if not active:
+            return {}
+        result, last = {}, None
+        while True:
+            params = {'select': 'card_key,rarity:source->product->>Rarity', 'import_id': 'eq.' + active[0]['import_id'],
+                      'order': 'card_key.asc', 'limit': str(PAGE_SIZE)}
+            if last is not None:
+                params['card_key'] = 'gt.' + last
+            block = _get(client, 'cgc_cards', params)
+            for r in block:
+                value = str(r.get('rarity') or '').strip().rstrip('.').strip()
+                if value:
+                    result[r['card_key']] = value
+            if len(block) < PAGE_SIZE:
+                return result
+            last = block[-1]['card_key']
+    except Exception as err:
+        print('Rarita non disponibili (%s): il filtro Rarita restera vuoto.' % err, flush=True)
+        return {}
+
+
 def fetch_searches(client):
     """Nomi di tutte le espansioni cercate dallo scanner, anche quelle senza carte (facoltativo)."""
     try:
@@ -265,7 +303,7 @@ def main(argv=None):
     print('Righe lette: %d' % len(rows), flush=True)
     if len(rows) < args.min_righe:
         sys.exit('Troppe poche righe (%d, minimo %d): non pubblico nulla per non svuotare il sito.' % (len(rows), args.min_righe))
-    groups = build_groups(rows)
+    groups = build_groups(rows, fetch_rarity(client))
     meta = write_site(groups, rows, fetch_checked_range(client), args.docs, args.out, searches=fetch_searches(client),
                       status=fetch_status(client),
                       public=public_config(url, os.environ.get('SUPABASE_PUBLISHABLE_KEY')))

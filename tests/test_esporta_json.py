@@ -78,6 +78,19 @@ class EsportaJsonTests(unittest.TestCase):
         self.assertEqual(esporta_json.fetch_status(client)['stato'], 'OK')
         self.assertIn('cgc_stato_pubblico', client.session.post.call_args.args[0])
 
+    def test_identical_rows_listed_twice_by_the_source_are_shown_once(self):
+        rows = [row(1), row(2), row(3, buylist='2.5')]   # le prime due sono identiche in tutto, la terza ha un prezzo diverso
+        variants = esporta_json.build_groups(rows)['prezzi']['carte'][0]['v']
+        self.assertEqual(len(variants), 2)
+
+    def test_rarity_is_attached_to_cards_and_counted(self):
+        rows = [row(1), row(2, language='English', card='C2')]
+        groups = esporta_json.build_groups(rows, {'C1': 'Rare Holo'})
+        by_key = {c['k']: c for c in groups['prezzi']['carte']}
+        self.assertEqual(by_key['C1']['ra'], 'Rare Holo')
+        self.assertNotIn('ra', by_key['C2'])
+        self.assertEqual(esporta_json.filter_values(groups['prezzi'])['rarity'], [['', 1], ['Rare Holo', 1]])
+
     def test_expansion_list_includes_empty_searches(self):
         rows = [row(1), row(2, card='C2')]
         groups = esporta_json.build_groups(rows)

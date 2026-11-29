@@ -130,6 +130,11 @@
       </fieldset>
 
       <fieldset class="check-group">
+        <legend>Rarit\u00e0</legend>
+        <div id="rarityList" class="rar-list"></div>
+      </fieldset>
+
+      <fieldset class="check-group">
         <legend>Stato offerta</legend>
         <label><input type="checkbox" name="status" value="PREZZO DISPONIBILE" checked> Prezzo disponibile</label>
         <label><input type="checkbox" name="status" value="VALUTAZIONE SU RICHIESTA"> Valutazione su richiesta</label>
@@ -219,6 +224,7 @@
         languages: checkedValues('language'),
         conditions: checkedValues('condition'),
         foils: checkedValues('foil'),
+        rarities: checkedValues('rarity'),
         firstEditions: checkedValues('firstEdition'),
         statuses: checkedValues('status'),
         minCash: $('minCash').value,
@@ -561,6 +567,7 @@
       $('langLeft').innerHTML = lingue.sinistra.map(function (o) { return casella('language', o); }).join('');
       $('langRight').innerHTML = lingue.destra.map(function (o) { return casella('language', o); }).join('');
       $('condList').innerHTML = CGCFiltri.opzioniCondizione(valoriFiltri('condition')).map(function (o) { return casella('condition', o); }).join('');
+      $('rarityList').innerHTML = valoriFiltri('rarity').filter(Boolean).map(function (v) { return casella('rarity', { valore: v, etichetta: v }); }).join('');
       $('foilList').innerHTML = CGCFiltri.opzioniFoil(valoriFiltri('foil')).map(function (o) { return casella('foil', o); }).join('');
       document.querySelectorAll('.filters input[type="checkbox"]').forEach(function (el) {
         el.addEventListener('change', function () { search(true); });
@@ -639,7 +646,7 @@
         return '<tr>' +
           '<td class="img-cell">' + img + '</td>' +
           '<td><strong>' + escapeHtml(r.name || '') + '</strong>' +
-            (r.name_en && r.name_en !== r.name ? '<br><small>' + escapeHtml(r.name_en) + '</small>' : '') +
+            (function () { var sotto = [r.name_en && r.name_en !== r.name ? r.name_en : '', r.rarity].filter(Boolean).join(' \u00b7 '); return sotto ? '<br><small>' + escapeHtml(sotto) + '</small>' : ''; })() +
           '</td>' +
           '<td>' + escapeHtml(r.expansion || '') + '</td>' +
           '<td>' + escapeHtml(r.serial_number || '') + '</td>' +

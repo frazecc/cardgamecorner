@@ -48,6 +48,15 @@ assert.deepStrictEqual(nomi(F.ordina(conEsp, 'ratio_desc')), ['A', 'B', 'C']);  
 assert.deepStrictEqual(nomi(F.ordina(conEsp, 'exp_asc')), ['B', 'C', 'A']);
 assert.deepStrictEqual(F.descrivi({ ...nessuno, expansions: ['Base'], maxCash: '2.5' }), [['Espansioni', 'Base'], ['Cash massimo (€)', '2,5']]);
 
+// rarit\u00e0
+const conRar = F.prepara([
+  { name: 'A', rarity: 'Rare Holo', language: 'Italiano', condition: 'SP', foil: '', first_edition: '', buylist: 1, credit: 2, status: 'PREZZO DISPONIBILE' },
+  { name: 'B', rarity: 'Common', language: 'Italiano', condition: 'SP', foil: '', first_edition: '', buylist: 1, credit: 2, status: 'PREZZO DISPONIBILE' },
+  { name: 'C', rarity: '', language: 'Italiano', condition: 'SP', foil: '', first_edition: '', buylist: 1, credit: 2, status: 'PREZZO DISPONIBILE' },
+]);
+assert.deepStrictEqual(nomi(F.filtra(conRar, { ...nessuno, rarities: ['Rare Holo'] })), ['A']);
+assert.strictEqual(F.filtra(conRar, { ...nessuno, rarities: [] }).length, 3);
+
 // quali file dati servono
 assert.deepStrictEqual(F.gruppiNecessari(['PREZZO DISPONIBILE']), ['prezzi']);
 assert.deepStrictEqual(F.gruppiNecessari([]).sort(), ['escluse', 'prezzi', 'richiesta', 'senza-prezzo']);

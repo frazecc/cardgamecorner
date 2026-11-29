@@ -43,7 +43,7 @@
       var c = file.carte[i];
       for (var j = 0; j < c.v.length; j++) {
         var v = c.v[j], r = {
-          card_key: c.k, name: c.n, name_en: c.en, expansion: c.e, serial_number: c.s, image: c.i
+          card_key: c.k, name: c.n, name_en: c.en, expansion: c.e, serial_number: c.s, image: c.i, rarity: c.ra || ''
         };
         for (var k = 0; k < campi.length; k++) r[campi[k]] = v[k];
         righe.push(r);

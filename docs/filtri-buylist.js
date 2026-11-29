@@ -56,6 +56,7 @@
     var prime = insieme(f.firstEditions), stati = insieme(f.statuses);
     var haLingue = f.languages && f.languages.length, haCond = f.conditions && f.conditions.length;
     var haFoil = f.foils && f.foils.length, haPrime = f.firstEditions && f.firstEditions.length;
+    var rar = insieme(f.rarities), haRar = f.rarities && f.rarities.length;
     var haStati = f.statuses && f.statuses.length;
     var minCash = numero(f.minCash), minBuono = numero(f.minBuono), maxCash = numero(f.maxCash), maxBuono = numero(f.maxBuono);
     var esps = Array.isArray(f.expansions) ? insieme(f.expansions) : null;   // null = tutte le espansioni
@@ -67,6 +68,7 @@
       if (haLingue && !lingue[r.language || VUOTO]) return false;
       if (haCond && !cond[r.condition || VUOTO]) return false;
       if (haFoil && !foil[r.foil || VUOTO]) return false;
+      if (haRar && !rar[r.rarity || VUOTO]) return false;
       if (haPrime && !prime[r.first_edition || VUOTO]) return false;
       if (haStati && !stati[r.status]) return false;
       if (minCash !== null && !(r.buylist !== null && r.buylist >= minCash)) return false;
@@ -155,7 +157,7 @@
     if (Array.isArray(f.expansions)) {
       out.push(['Espansioni', f.expansions.length > 12 ? f.expansions.length + ' espansioni selezionate' : (f.expansions.join(', ') || '(nessuna)')]);
     }
-    elenco('Lingua', f.languages); elenco('Condizione', f.conditions); elenco('Foil', f.foils);
+    elenco('Lingua', f.languages); elenco('Condizione', f.conditions); elenco('Foil', f.foils); elenco('Rarit\u00e0', f.rarities);
     elenco('1\u00aa edizione', (f.firstEditions || []).map(function (x) { return x === VUOTO ? 'No' : 'S\u00ec'; }));
     elenco('Stato offerta', f.statuses);
     if (numero(f.minCash) !== null) out.push(['Cash minimo (\u20ac)', String(numero(f.minCash)).replace('.', ',')]);
