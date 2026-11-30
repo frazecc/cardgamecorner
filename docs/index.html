@@ -25,6 +25,14 @@
     <div class="settings-row">
       <label><input type="checkbox" id="optDark"> Tema scuro</label>
       <label>
+        Visualizzazione
+        <select id="optView"><option value="list">Elenco</option><option value="grid">Griglia</option></select>
+      </label>
+      <label>
+        Colonne in griglia
+        <select id="optCols"><option value="auto">Automatico</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option></select>
+      </label>
+      <label>
         Righe per pagina
         <select id="optPageSize">
           <option value="25">25</option>
@@ -41,10 +49,6 @@
 
   <section class="filters">
     <div class="field-row">
-      <div class="field">
-        <label for="name">Nome carta</label>
-        <input id="name" type="text" placeholder="es. Charizard" />
-      </div>
       <div class="field exp-field" id="expField">
         <label for="expSearch">Espansione</label>
         <input id="expSearch" type="text" placeholder="Tutte" autocomplete="off" aria-haspopup="listbox" aria-expanded="false" />
@@ -130,7 +134,7 @@
       </fieldset>
 
       <fieldset class="check-group">
-        <legend>Rarit\u00e0</legend>
+        <legend>Rarità</legend>
         <label><input type="checkbox" name="hot" value="1"> Solo Hot card</label>
         <div id="rarityList" class="rar-list"></div>
       </fieldset>
@@ -143,11 +147,16 @@
         <label><input type="checkbox" name="status" value="ESCLUSA DALLA BUYLIST"> Esclusa</label>
       </fieldset>
     </div>
+    <div class="name-row">
+      <label for="name">Nome carta</label>
+      <input id="name" type="text" placeholder="es. Charizard" autocomplete="off" />
+    </div>
   </section>
 
   <div class="toolbar">
     <span id="info">Caricamento...</span>
     <div class="toolbar-right">
+      <button type="button" class="action secondary" id="btnView" title="Cambia visualizzazione">▦ Griglia</button>
       <div class="export-group">
         <button type="button" class="action secondary" id="btnXlsx" disabled title="Esporta tutte le pagine della ricerca attuale">Esporta Excel</button>
         <button type="button" class="action secondary" id="btnCsv" disabled title="Esporta tutte le pagine della ricerca attuale">Esporta CSV</button>
@@ -181,12 +190,13 @@
       </thead>
       <tbody id="rows"></tbody>
     </table>
+    <div class="grid-view auto" id="grid" hidden></div>
   </div>
 
   <div class="zoom" id="zoom" hidden><img id="zoomImg" alt=""></div>
 
   <div class="lista-bar" id="listaBar" hidden>
-    <button type="button" id="listaApri">Lista da vendere (<span id="listaN">0</span>) \u00b7 Cash \u20ac <b id="listaCash">0,00</b> \u00b7 Buono \u20ac <b id="listaBuono">0,00</b></button>
+    <button type="button" id="listaApri">Lista da vendere (<span id="listaN">0</span>) · Cash € <b id="listaCash">0,00</b> · Buono € <b id="listaBuono">0,00</b></button>
   </div>
   <div class="lista-panel" id="listaPanel" hidden>
     <div class="lista-head"><strong>Lista da vendere</strong>
@@ -201,6 +211,7 @@
   <script src="esporta-ricerca.js"></script>
   <script>
     var PAGE_SIZE = 50;
+    var vista = 'list', colsGriglia = 'auto';   // visualizzazione: elenco o griglia
     var currentPage = 0;
     var debounceTimer = null;
     var searchId = 0;
@@ -237,9 +248,9 @@
       };
     }
 
-    /* ---------- lista da vendere (quantit\u00e0 e totali; resta salvata nel browser) ---------- */
+    /* ---------- lista da vendere (quantità e totali; resta salvata nel browser) ---------- */
     var paginaRighe = {};
-    var lista = {};   // chiave -> { r: riga, q: quantit\u00e0 }
+    var lista = {};   // chiave -> { r: riga, q: quantità }
     function chiaveRiga(r) { return [r.name, r.expansion, r.serial_number, r.language, r.condition, r.foil, r.first_edition].join('|'); }
     function eur(n) { return n.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
     function salvaLista() { try { localStorage.setItem('cgcLista', JSON.stringify(lista)); } catch (e) { /* storage non disponibile */ } }
@@ -274,13 +285,15 @@
         return riga.map(function (c) { return '"' + String(c == null ? '' : c).replace(/"/g, '""') + '"'; }).join(';');
       }).join('\r\n');
     }
-    $('rows').addEventListener('click', function (ev) {
+    function clicLista(ev) {
       var k = ev.target.getAttribute && ev.target.getAttribute('data-k');
       if (!k || !paginaRighe[k]) return;
       lista[k] = lista[k] || { r: paginaRighe[k], q: 0 };
       lista[k].q += 1;
       salvaLista(); renderLista();
-    });
+    }
+    $('rows').addEventListener('click', clicLista);
+    $('grid').addEventListener('click', clicLista);
     $('listaApri').onclick = function () { $('listaPanel').hidden = !$('listaPanel').hidden; };
     $('listaChiudi').onclick = function () { $('listaPanel').hidden = true; };
     $('listaSvuota').onclick = function () { lista = {}; salvaLista(); renderLista(); };
@@ -390,10 +403,12 @@
     };
 
     /* ---------- ingrandimento delle immagini ---------- */
-    $('rows').addEventListener('click', function (ev) {
+    function clicImmagine(ev) {
       var t = ev.target;
       if (t.classList && t.classList.contains('thumb') && t.src) { $('zoomImg').src = t.src; $('zoom').hidden = false; }
-    });
+    }
+    $('rows').addEventListener('click', clicImmagine);
+    $('grid').addEventListener('click', clicImmagine);
     $('zoom').onclick = function () { this.hidden = true; };
     document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') $('zoom').hidden = true; });
 
@@ -662,6 +677,35 @@
           '<td><button type="button" class="mini" data-k="' + escapeHtml(k) + '" title="Aggiungi alla lista da vendere">+</button></td>' +
         '</tr>';
       }).join('');
+      renderGrid(rows);
+    }
+
+    function renderGrid(rows) {
+      $('grid').innerHTML = rows.length ? rows.map(function (r) {
+        var k = chiaveRiga(r);
+        var ok = r.image && /^https?:\/\//i.test(r.image);
+        var prezzo = function (v) { return v === null || v === undefined ? '\u2014' : formatPrice(v) + ' \u20ac'; };
+        return '<figure class="tile">' +
+          '<div class="tile-img">' +
+            (ok ? '<img src="' + escapeHtml(r.image) + '" alt="" loading="lazy" class="thumb" onerror="this.style.display=\'none\'">' : '<span class="tile-noimg">' + escapeHtml(r.name || '') + '</span>') +
+            '<span class="tile-cash"><small>Cash</small>' + prezzo(r.buylist) + '</span>' +
+            '<span class="tile-buono"><small>Buono</small>' + prezzo(r.credit) + '</span>' +
+          '</div>' +
+          '<figcaption><strong>' + escapeHtml(r.name || '') + '</strong>' +
+            '<span>' + escapeHtml([r.expansion, r.serial_number].filter(Boolean).join(' \u00b7 ')) + '</span>' +
+            '<span>' + escapeHtml([r.language, r.condition, r.foil, r.first_edition].filter(Boolean).join(' \u00b7 ')) + '</span>' +
+            '<button type="button" class="mini" data-k="' + escapeHtml(k) + '" title="Aggiungi alla lista da vendere">+</button>' +
+          '</figcaption></figure>';
+      }).join('') : '<p class="tile-vuoto">Nessun risultato</p>';
+    }
+
+    function applicaVista() {
+      var griglia = vista === 'grid';
+      $('grid').hidden = !griglia; $('dataTable').hidden = griglia; document.querySelector('.col-picker').hidden = griglia;
+      $('btnView').textContent = griglia ? '\u2630 Elenco' : '\u25a6 Griglia';
+      $('optView').value = vista; $('optCols').value = colsGriglia;
+      $('grid').className = 'grid-view' + (colsGriglia === 'auto' ? ' auto' : '');
+      $('grid').style.gridTemplateColumns = colsGriglia === 'auto' ? '' : 'repeat(' + colsGriglia + ', minmax(0, 1fr))';
     }
 
     function updatePagination(righeInPagina) {
@@ -721,16 +765,24 @@
         $('optPageSize').value = ps;
         document.body.classList.toggle('dark', dark);
         PAGE_SIZE = parseInt(ps, 10) || 50;
+        vista = localStorage.getItem('cgc_view') === 'grid' ? 'grid' : 'list';
+        colsGriglia = localStorage.getItem('cgc_cols') || 'auto';
       } catch (e) {}
+      applicaVista();
     }
 
     function saveSettings() {
       try {
         localStorage.setItem('cgc_dark', $('optDark').checked ? '1' : '0');
         localStorage.setItem('cgc_pagesize', $('optPageSize').value);
+        localStorage.setItem('cgc_view', vista);
+        localStorage.setItem('cgc_cols', colsGriglia);
       } catch (e) {}
     }
 
+    $('optView').onchange = function () { vista = this.value; saveSettings(); applicaVista(); };
+    $('optCols').onchange = function () { colsGriglia = this.value; saveSettings(); applicaVista(); };
+    $('btnView').onclick = function () { vista = vista === 'grid' ? 'list' : 'grid'; saveSettings(); applicaVista(); };
     $('btnSettings').onclick = function () { $('settingsPanel').classList.toggle('open'); };
     $('optDark').onchange = function () { document.body.classList.toggle('dark', this.checked); saveSettings(); };
     $('optPageSize').onchange = function () {

@@ -1,11 +1,13 @@
 :root {
-  --bg: #f4f5f7;
+  --bg: #f7f7f8;
   --card: #ffffff;
-  --border: #dde1e6;
-  --primary: #0d6efd;
-  --text: #1a1d21;
-  --muted: #6c757d;
-  --th: #e9ecef;
+  --border: #e2e2e6;
+  --primary: #1e3a8a;
+  --text: #18181b;
+  --muted: #71717a;
+  --th: #efeff1;
+  --zebra: rgba(0,0,0,.028);
+  --hover: rgba(30,58,138,.08);
   --ok-bg: #d1e7dd; --ok-fg: #0f5132;
   --warn-bg: #fff3cd; --warn-fg: #664d03;
   --bad-bg: #f8d7da; --bad-fg: #842029;
@@ -15,13 +17,15 @@
 }
 
 body.dark {
-  --bg: #121417;
-  --card: #1c1f24;
-  --border: #2e333a;
-  --primary: #4c8dff;
-  --text: #e8eaed;
-  --muted: #9aa0a6;
-  --th: #252a31;
+  --bg: #111113;
+  --card: #18181b;
+  --border: #2a2a2e;
+  --primary: #7c9cff;
+  --text: #e8e8ea;
+  --muted: #a1a1aa;
+  --th: #222226;
+  --zebra: rgba(255,255,255,.035);
+  --hover: rgba(124,156,255,.14);
   --ok-bg: #1b4332; --ok-fg: #95d5b2;
   --warn-bg: #4a3b12; --warn-fg: #ffd166;
   --bad-bg: #4a1c1f; --bad-fg: #f5a3a8;
@@ -97,7 +101,7 @@ body {
 
 .field-row {
   display: grid;
-  grid-template-columns: 1.4fr 1.2fr 1fr 0.85fr 0.85fr 1fr auto;
+  grid-template-columns: 1.4fr 1fr 0.85fr 0.85fr 1fr auto;
   gap: 0.5rem 0.65rem;
   align-items: end;
 }
@@ -361,3 +365,32 @@ body { padding-bottom: 4rem; }
 .exp-panel .exp-item input[type="checkbox"] { width: 1.1rem; height: 1.1rem; flex: 0 0 auto; margin: 0; padding: 0; }
 .exp-panel .exp-name { flex: 1 1 auto; min-width: 0; }
 .rar-list { max-height: 11rem; overflow-y: auto; }
+
+/* campo di ricerca per nome: subito sopra l'elenco dei risultati */
+.name-row { margin-top: 0.8rem; }
+.name-row label { display: block; margin-bottom: 0.2rem; font-size: 0.78rem; color: var(--muted); }
+.name-row input { width: 100%; padding: 0.65rem 0.8rem; font-size: 1.05rem; border: 1px solid var(--primary); border-radius: 8px; background: var(--input-bg); color: var(--text); }
+
+/* stile compatto: tabella densa, righe alternate e evidenziazione al passaggio del mouse */
+th, td { padding: 0.28rem 0.5rem; font-size: 0.84rem; }
+tbody tr:nth-child(even) { background: var(--zebra); }
+tbody tr:hover { background: var(--hover); }
+#dataTable[hidden], .grid-view[hidden], .col-picker[hidden] { display: none; }
+
+/* griglia: carta grande, Cash in basso a sinistra e Buono in basso a destra */
+.grid-view { display: grid; gap: 0.6rem; padding: 0.4rem 0; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 600px)  { .grid-view.auto { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 900px)  { .grid-view.auto { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (min-width: 1300px) { .grid-view.auto { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+.tile { margin: 0; background: var(--card); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.tile-img { position: relative; aspect-ratio: 5 / 7; background: var(--th); }
+.tile-img img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.tile-noimg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 0.5rem; text-align: center; color: var(--muted); font-size: 0.85rem; }
+.tile-cash, .tile-buono { position: absolute; bottom: 0.4rem; display: flex; flex-direction: column; padding: 0.15rem 0.5rem; border-radius: 6px; background: rgba(17,17,19,.82); color: #fff; font-weight: 600; font-size: 0.95rem; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.tile-cash { left: 0.4rem; }
+.tile-buono { right: 0.4rem; align-items: flex-end; }
+.tile small { font-size: 0.62rem; font-weight: 400; opacity: 0.8; text-transform: uppercase; letter-spacing: 0.03em; }
+.tile figcaption { position: relative; display: flex; flex-direction: column; gap: 0.05rem; padding: 0.4rem 2.2rem 0.45rem 0.5rem; font-size: 0.78rem; color: var(--muted); }
+.tile figcaption strong { color: var(--text); font-size: 0.86rem; }
+.tile figcaption .mini { position: absolute; right: 0.4rem; bottom: 0.4rem; }
+.tile-vuoto { grid-column: 1 / -1; text-align: center; padding: 1.5rem; color: var(--muted); }
