@@ -6,6 +6,7 @@
   --text: #18181b;
   --muted: #71717a;
   --th: #efeff1;
+  --on-primary: #ffffff;
   --zebra: rgba(0,0,0,.028);
   --hover: rgba(30,58,138,.08);
   --ok-bg: #d1e7dd; --ok-fg: #0f5132;
@@ -24,6 +25,7 @@ body.dark {
   --text: #e8e8ea;
   --muted: #a1a1aa;
   --th: #222226;
+  --on-primary: #0b1020;
   --zebra: rgba(255,255,255,.035);
   --hover: rgba(124,156,255,.14);
   --ok-bg: #1b4332; --ok-fg: #95d5b2;
@@ -394,3 +396,13 @@ tbody tr:hover { background: var(--hover); }
 .tile figcaption strong { color: var(--text); font-size: 0.86rem; }
 .tile figcaption .mini { position: absolute; right: 0.4rem; bottom: 0.4rem; }
 .tile-vuoto { grid-column: 1 / -1; text-align: center; padding: 1.5rem; color: var(--muted); }
+
+/* selettore Griglia / Elenco sempre in vista */
+.view-toggle { display: inline-flex; border: 2px solid var(--primary); border-radius: 8px; overflow: hidden; }
+.view-toggle button { padding: 0.5rem 1rem; border: 0; background: transparent; color: var(--primary); font-size: 0.95rem; font-weight: 700; cursor: pointer; }
+.view-toggle button.active { background: var(--primary); color: var(--on-primary); }
+
+/* pulsante carrello (aggiunta alla lista da vendere) */
+.mini { display: inline-flex; align-items: center; justify-content: center; min-width: 2.2rem; height: 2.1rem; color: var(--primary); }
+.mini svg { display: block; }
+.lista-bar button svg { vertical-align: -3px; margin-right: 0.2rem; }

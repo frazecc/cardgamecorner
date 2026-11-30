@@ -25,10 +25,6 @@
     <div class="settings-row">
       <label><input type="checkbox" id="optDark"> Tema scuro</label>
       <label>
-        Visualizzazione
-        <select id="optView"><option value="list">Elenco</option><option value="grid">Griglia</option></select>
-      </label>
-      <label>
         Colonne in griglia
         <select id="optCols"><option value="auto">Automatico</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option></select>
       </label>
@@ -156,7 +152,10 @@
   <div class="toolbar">
     <span id="info">Caricamento...</span>
     <div class="toolbar-right">
-      <button type="button" class="action secondary" id="btnView" title="Cambia visualizzazione">▦ Griglia</button>
+      <div class="view-toggle" role="group" aria-label="Visualizzazione">
+        <button type="button" id="viewGrid">▦ Griglia</button>
+        <button type="button" id="viewList">☰ Elenco</button>
+      </div>
       <div class="export-group">
         <button type="button" class="action secondary" id="btnXlsx" disabled title="Esporta tutte le pagine della ricerca attuale">Esporta Excel</button>
         <button type="button" class="action secondary" id="btnCsv" disabled title="Esporta tutte le pagine della ricerca attuale">Esporta CSV</button>
@@ -196,7 +195,7 @@
   <div class="zoom" id="zoom" hidden><img id="zoomImg" alt=""></div>
 
   <div class="lista-bar" id="listaBar" hidden>
-    <button type="button" id="listaApri">Lista da vendere (<span id="listaN">0</span>) · Cash € <b id="listaCash">0,00</b> · Buono € <b id="listaBuono">0,00</b></button>
+    <button type="button" id="listaApri"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M7 18a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm10 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM1 2v2h2l3.6 7.6-1.4 2.4A2 2 0 0 0 7 17h12v-2H7.4l1.1-2h7.5a2 2 0 0 0 1.7-1l3.6-6.5A1 1 0 0 0 20.4 4H5.2l-.9-2H1z"/></svg> Lista da vendere (<span id="listaN">0</span>) · Cash € <b id="listaCash">0,00</b> · Buono € <b id="listaBuono">0,00</b></button>
   </div>
   <div class="lista-panel" id="listaPanel" hidden>
     <div class="lista-head"><strong>Lista da vendere</strong>
@@ -210,8 +209,9 @@
   <script src="filtri-buylist.js"></script>
   <script src="esporta-ricerca.js"></script>
   <script>
+    var ICONA_CARRELLO = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M7 18a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm10 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM1 2v2h2l3.6 7.6-1.4 2.4A2 2 0 0 0 7 17h12v-2H7.4l1.1-2h7.5a2 2 0 0 0 1.7-1l3.6-6.5A1 1 0 0 0 20.4 4H5.2l-.9-2H1z"/></svg>';
     var PAGE_SIZE = 50;
-    var vista = 'list', colsGriglia = 'auto';   // visualizzazione: elenco o griglia
+    var vista = 'grid', colsGriglia = 'auto';   // visualizzazione: elenco o griglia
     var currentPage = 0;
     var debounceTimer = null;
     var searchId = 0;
@@ -286,7 +286,8 @@
       }).join('\r\n');
     }
     function clicLista(ev) {
-      var k = ev.target.getAttribute && ev.target.getAttribute('data-k');
+      var el = ev.target.closest && ev.target.closest('[data-k]');   // il clic puo cadere sull'icona dentro il pulsante
+      var k = el && el.getAttribute('data-k');
       if (!k || !paginaRighe[k]) return;
       lista[k] = lista[k] || { r: paginaRighe[k], q: 0 };
       lista[k].q += 1;
@@ -651,6 +652,8 @@
       var tbody = $('rows');
       if (!rows.length) {
         tbody.innerHTML = '<tr><td class="no-hide" colspan="12" style="text-align:center;padding:1.5rem">Nessun risultato</td></tr>';
+        paginaRighe = {};
+        renderGrid([]);
         return;
       }
       paginaRighe = {};
@@ -674,7 +677,7 @@
           '<td class="num">' + formatPrice(r.buylist) + '</td>' +
           '<td class="num">' + formatPrice(r.credit) + '</td>' +
           '<td><span class="status ' + statusClass(r.status) + '">' + escapeHtml(r.status || '') + '</span></td>' +
-          '<td><button type="button" class="mini" data-k="' + escapeHtml(k) + '" title="Aggiungi alla lista da vendere">+</button></td>' +
+          '<td><button type="button" class="mini" data-k="' + escapeHtml(k) + '" title="Aggiungi alla lista da vendere" aria-label="Aggiungi alla lista da vendere">' + ICONA_CARRELLO + '</button></td>' +
         '</tr>';
       }).join('');
       renderGrid(rows);
@@ -694,7 +697,7 @@
           '<figcaption><strong>' + escapeHtml(r.name || '') + '</strong>' +
             '<span>' + escapeHtml([r.expansion, r.serial_number].filter(Boolean).join(' \u00b7 ')) + '</span>' +
             '<span>' + escapeHtml([r.language, r.condition, r.foil, r.first_edition].filter(Boolean).join(' \u00b7 ')) + '</span>' +
-            '<button type="button" class="mini" data-k="' + escapeHtml(k) + '" title="Aggiungi alla lista da vendere">+</button>' +
+            '<button type="button" class="mini" data-k="' + escapeHtml(k) + '" title="Aggiungi alla lista da vendere" aria-label="Aggiungi alla lista da vendere">' + ICONA_CARRELLO + '</button>' +
           '</figcaption></figure>';
       }).join('') : '<p class="tile-vuoto">Nessun risultato</p>';
     }
@@ -702,8 +705,9 @@
     function applicaVista() {
       var griglia = vista === 'grid';
       $('grid').hidden = !griglia; $('dataTable').hidden = griglia; document.querySelector('.col-picker').hidden = griglia;
-      $('btnView').textContent = griglia ? '\u2630 Elenco' : '\u25a6 Griglia';
-      $('optView').value = vista; $('optCols').value = colsGriglia;
+      $('viewGrid').classList.toggle('active', griglia); $('viewList').classList.toggle('active', !griglia);
+      $('viewGrid').setAttribute('aria-pressed', griglia ? 'true' : 'false'); $('viewList').setAttribute('aria-pressed', griglia ? 'false' : 'true');
+      $('optCols').value = colsGriglia;
       $('grid').className = 'grid-view' + (colsGriglia === 'auto' ? ' auto' : '');
       $('grid').style.gridTemplateColumns = colsGriglia === 'auto' ? '' : 'repeat(' + colsGriglia + ', minmax(0, 1fr))';
     }
@@ -765,7 +769,7 @@
         $('optPageSize').value = ps;
         document.body.classList.toggle('dark', dark);
         PAGE_SIZE = parseInt(ps, 10) || 50;
-        vista = localStorage.getItem('cgc_view') === 'grid' ? 'grid' : 'list';
+        vista = localStorage.getItem('cgc_view') === 'list' ? 'list' : 'grid';   // predefinita: griglia
         colsGriglia = localStorage.getItem('cgc_cols') || 'auto';
       } catch (e) {}
       applicaVista();
@@ -775,14 +779,13 @@
       try {
         localStorage.setItem('cgc_dark', $('optDark').checked ? '1' : '0');
         localStorage.setItem('cgc_pagesize', $('optPageSize').value);
-        localStorage.setItem('cgc_view', vista);
-        localStorage.setItem('cgc_cols', colsGriglia);
       } catch (e) {}
     }
 
-    $('optView').onchange = function () { vista = this.value; saveSettings(); applicaVista(); };
-    $('optCols').onchange = function () { colsGriglia = this.value; saveSettings(); applicaVista(); };
-    $('btnView').onclick = function () { vista = vista === 'grid' ? 'list' : 'grid'; saveSettings(); applicaVista(); };
+    function scegliVista(v) { vista = v; try { localStorage.setItem('cgc_view', v); } catch (e) { /* ignorato */ } applicaVista(); }
+    $('viewGrid').onclick = function () { scegliVista('grid'); };
+    $('viewList').onclick = function () { scegliVista('list'); };
+    $('optCols').onchange = function () { colsGriglia = this.value; try { localStorage.setItem('cgc_cols', colsGriglia); } catch (e) { /* ignorato */ } applicaVista(); };
     $('btnSettings').onclick = function () { $('settingsPanel').classList.toggle('open'); };
     $('optDark').onchange = function () { document.body.classList.toggle('dark', this.checked); saveSettings(); };
     $('optPageSize').onchange = function () {

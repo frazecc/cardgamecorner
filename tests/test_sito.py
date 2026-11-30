@@ -76,12 +76,14 @@ class PageTests(unittest.TestCase):
         cls.server.server_close()
         cls.tmp.cleanup()
 
-    def open_page(self, routes=None):
+    def open_page(self, routes=None, view='list'):
         context = self.browser.new_context(accept_downloads=True, locale='it-IT')
         page = context.new_page()
         self.addCleanup(context.close)
         for pattern, body in (routes or {}).items():
             page.route(pattern, lambda route, request, body=body: route.fulfill(status=200, content_type='application/json', body=body))
+        if view:
+            page.add_init_script("localStorage.setItem('cgc_view', '%s')" % view)
         self.errors = []
         page.on('pageerror', lambda e: self.errors.append(str(e)))
         page.goto(self.url)
@@ -236,23 +238,30 @@ class PageTests(unittest.TestCase):
             if colour == 'verde':
                 self.assertIn('ultimo segnale', page.inner_text('#semaforo'))
 
-    def test_grid_view_shows_prices_on_the_card_and_remembers_the_choice(self):
-        page = self.open_page()
-        self.assertTrue(page.is_visible('#dataTable'))
-        self.assertFalse(page.is_visible('#grid'))
-        page.click('#btnView')
+    def test_grid_is_the_default_view_and_the_toggle_is_always_visible(self):
+        page = self.open_page(view=None)
         self.assertTrue(page.is_visible('#grid'))
         self.assertFalse(page.is_visible('#dataTable'))
+        self.assertTrue(page.is_visible('#viewGrid') and page.is_visible('#viewList'))
         self.assertEqual(page.locator('#grid .tile').count(), page.locator('#rows tr').count())
         self.assertIn('\u20ac', page.inner_text('#grid .tile-cash'))
         self.assertIn('\u20ac', page.inner_text('#grid .tile-buono'))
+        page.click('#viewList')
+        self.assertTrue(page.is_visible('#dataTable'))
+        self.assertFalse(page.is_visible('#grid'))
         page.reload()
-        page.wait_for_selector('#grid .tile')
-        self.assertTrue(page.is_visible('#grid'))
+        page.wait_for_selector('#dataTable')
+        self.assertTrue(page.is_visible('#dataTable'))   # la scelta resta salvata
+
+    def test_grid_shows_no_leftover_cards_when_nothing_matches(self):
+        page = self.open_page(view='grid')
+        self.assertGreater(page.locator('#grid .tile').count(), 0)
+        page.fill('#name', 'zzzz-nessuna-carta')
+        page.wait_for_function("document.querySelectorAll('#grid .tile').length === 0")
+        self.assertIn('Nessun risultato', page.inner_text('#grid'))
 
     def test_grid_columns_can_be_set_in_the_settings(self):
-        page = self.open_page()
-        page.click('#btnView')
+        page = self.open_page(view='grid')
         page.click('#btnSettings')
         page.select_option('#optCols', '3')
         self.assertEqual(page.evaluate("getComputedStyle(document.getElementById('grid')).gridTemplateColumns.split(' ').length"), 3)
@@ -260,8 +269,7 @@ class PageTests(unittest.TestCase):
         self.assertGreaterEqual(page.evaluate("getComputedStyle(document.getElementById('grid')).gridTemplateColumns.split(' ').length"), 2)
 
     def test_grid_tile_can_be_added_to_the_sell_list(self):
-        page = self.open_page()
-        page.click('#btnView')
+        page = self.open_page(view='grid')
         page.locator('#grid .tile .mini').first.click()
         self.assertEqual(page.inner_text('#listaN'), '1')
 
