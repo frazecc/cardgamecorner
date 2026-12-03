@@ -1,6 +1,7 @@
 name: Pubblica il sito e i dati
 
-# Ogni ora (e a ogni modifica di docs/ o di esporta_json.py) legge la buylist da Supabase,
+# Ogni 20 minuti circa (avviato dallo scanner; la pianificazione qui sotto e solo una rete di sicurezza)
+# e a ogni modifica di docs/ o di esporta_json.py legge la buylist da Supabase,
 # crea i file data/*.json e pubblica il sito su GitHub Pages SENZA fare commit nel repository.
 #
 # PRIMA DI USARLO: Settings -> Pages -> Build and deployment -> Source = "GitHub Actions".
@@ -32,12 +33,11 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  pubblica:
+  # Due lavori separati, come nel modello ufficiale di GitHub: la costruzione finisce (e l'artefatto viene
+  # chiuso) PRIMA che parta la pubblicazione. Con un lavoro solo, a volte GitHub rispondeva "0 artefatti".
+  costruisci:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
     env:
       SUPABASE_URL: ${{ vars.SUPABASE_URL }}
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
@@ -65,6 +65,24 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: sito
+
+  pubblica:
+    needs: costruisci
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy2.outputs.page_url || steps.deploy.outputs.page_url }}
+    steps:
       - name: Pubblica su GitHub Pages
         id: deploy
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+      # Se GitHub risponde ancora "0 artefatti", dopo una pausa si riprova una volta.
+      - name: Pausa prima del secondo tentativo
+        if: steps.deploy.outcome == 'failure'
+        run: sleep 90
+      - name: Pubblica su GitHub Pages (secondo tentativo)
+        id: deploy2
+        if: steps.deploy.outcome == 'failure'
         uses: actions/deploy-pages@v4
