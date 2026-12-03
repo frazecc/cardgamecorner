@@ -140,7 +140,7 @@ README.md                   questo file
 | Nome in Actions | File | Quando parte | Cosa fa |
 |---|---|---|---|
 | **Scanner continuo CardGameCorner** | `supabase_continuo.yml` | si riavvia da solo finché `SCANNER_ATTIVO=true`; rete di sicurezza ai minuti 7 e 37 di ogni ora; avvio manuale possibile | legge le 335 ricerche in cicli da circa 2 ore e aggiorna il database; ogni run dura al massimo circa 5 ore e ne parte un altro |
-| **Pubblica il sito e i dati** | `pagine.yml` | **avviata dallo scanner ogni 20 minuti** (job `avvia-pubblicazioni` in `supabase_continuo.yml`); in più minuti 5, 25 e 45 di ogni ora (pianificazione di GitHub, **inaffidabile**); a ogni modifica di `docs/**`, `esporta_json.py` o del workflow; manuale | legge Supabase, scrive `data/*.json` e pubblica su GitHub Pages (con attesa e un secondo tentativo se GitHub non vede subito l'artefatto) |
+| **Pubblica il sito e i dati** | `pagine.yml` | **avviata dallo scanner ogni 20 minuti** (job `avvia-pubblicazioni` in `supabase_continuo.yml`); in più minuti 5, 25 e 45 di ogni ora (pianificazione di GitHub, **inaffidabile**); a ogni modifica di `docs/**`, `esporta_json.py` o del workflow; manuale | legge Supabase, scrive `data/*.json` e pubblica su GitHub Pages; è diviso in due job (`costruisci` e `pubblica`, come nel modello ufficiale di GitHub) con un secondo tentativo se GitHub risponde "0 artefatti" |
 | **Backup del database** | `backup.yml` | ogni notte alle 23:00 UTC (mezzanotte in inverno, l'una d'estate); manuale | salva carte e prezzi in `cgc_backup.jsonl.gz` come artefatto, conservato 3 giorni |
 | **Mantieni attive le esecuzioni programmate** | `mantieni-attivo.yml` | ogni giorno alle 04:17 UTC | se l'ultimo commit ha più di 20 giorni fa un commit vuoto; chiede a GitHub di riattivare le pianificazioni |
 | **Buylist CardGameCorner in Supabase** | `supabase.yml` | solo a mano | scansione completa e importazione in Supabase (fino a 3 tentativi automatici); casella `publish_only` per riutilizzare una scansione già raccolta |
@@ -540,7 +540,7 @@ nuova, ricerca di controllo, rinnovo della sessione, avviso per molte rimozioni.
 *Soluzione:* limite portato a 15 minuti, attesa più lunga, messaggio d'errore chiaro, 3 tentativi automatici dell'intero workflow. *Lezione:* scrivere
 sempre il codice d'errore del server nei log. Il catalogo è stato ricostruito dallo scanner continuo.
 
-**Pubblicazione che falliva a intermittenza.** Il passaggio finale dava "Found 0 artifact(s)": GitHub non vedeva subito l'artefatto appena caricato. *Soluzione:* attesa e secondo tentativo.
+**Pubblicazione che falliva a intermittenza.** Il passaggio finale dava "Found 0 artifact(s)": GitHub non vedeva subito l'artefatto appena caricato. *Soluzione:* il workflow è stato diviso in due job (la costruzione termina, e l'artefatto viene chiuso, prima della pubblicazione) con un secondo tentativo dopo una pausa.
 
 **Pubblicazioni saltate da GitHub.** Con una sola esecuzione l'ora, poi con tre, il sito restava fermo per ore (2 dicembre: una pubblicazione ogni 5-15 ore).
 *Soluzione:* è lo scanner, che gira di continuo, a far partire la pubblicazione ogni 20 minuti con `gh workflow run`; la pianificazione è solo una rete di sicurezza.
