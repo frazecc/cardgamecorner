@@ -88,3 +88,24 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run supabase_continuo.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME"
+
+  avvia-pubblicazioni:
+    # GitHub salta o ritarda spesso le esecuzioni programmate (anche per ore): finche lo scanner lavora,
+    # e lui stesso a far partire la pubblicazione del sito ogni 20 minuti, con lo stesso metodo con cui si riavvia.
+    # 15 giri da 20 minuti = 5 ore: finisce prima della scansione, cosi non ritarda il ciclo successivo.
+    if: ${{ vars.SCANNER_ATTIVO == 'true' && !(github.event_name == 'workflow_dispatch' && inputs.prova) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 330
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Avvia la pubblicazione del sito ogni 20 minuti
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in $(seq 1 15); do
+            gh workflow run pagine.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" \
+              || echo "Avvio della pubblicazione non riuscito: si riprova tra 20 minuti."
+            sleep 1200
+          done
